@@ -37,54 +37,40 @@ jobs:
           repository: ${{ env.SOURCE_REPOSITORY }}
           ref: ${{ env.SOURCE_REF }}
           path: source
-      - name: Check for source changes
+      - name: Record source commit
         id: source
         run: |
           sha=$(git -C source rev-parse HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.body' 2>/dev/null || true)
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]] && [[ "$latest" == *"Source: $SOURCE_REPOSITORY@$sha"* ]]; then
-            echo 'build=false' >> "$GITHUB_OUTPUT"
-          else
-            echo 'build=true' >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-java@v4
-        if: steps.source.outputs.build == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4.0.4
-        if: steps.source.outputs.build == 'true'
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - uses: voidzero-dev/setup-vp@v1
-        if: steps.source.outputs.build == 'true'
         with:
           node-version-file: source/package.json
           version-file: source/package.json
           run-install: false
           cache: false
       - name: Install locked dependencies
-        if: steps.source.outputs.build == 'true'
         working-directory: source
         run: vp install --frozen-lockfile
         env:
           NODE_ENV: development
       - name: Generate Android project
-        if: steps.source.outputs.build == 'true'
         working-directory: source/apps/mobile
         run: vp exec expo prebuild --platform android --no-install
       - name: Set release version
-        if: steps.source.outputs.build == 'true'
         id: version
         run: python3 scripts/prepare-release.py
       - name: Build APK
-        if: steps.source.outputs.build == 'true'
         working-directory: source/apps/mobile/android
         run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.jvmargs='-Xmx5g -XX:MaxMetaspaceSize=1g'
       - name: Verify APK and prepare release
-        if: steps.source.outputs.build == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
@@ -99,7 +85,6 @@ jobs:
           cp release-version.json dist/
           printf 'Source: %s@%s\n\nStandalone ARM64 Android build for Obtainium. Package: com.t3tools.t3code. Uses the existing Expo template signing key. OTA updates disabled. Direct server connections supported; upstream cloud sign-in and push credentials are not bundled.\n' "$SOURCE_REPOSITORY" "$SOURCE_SHA" > release-notes.md
       - name: Publish APK
-        if: steps.source.outputs.build == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: gh release create "$TAG" dist/* --title "T3 Code $TAG" --notes-file release-notes.md --latest
