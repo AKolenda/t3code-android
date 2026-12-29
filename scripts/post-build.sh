@@ -33,9 +33,11 @@ if [[ ${SERVICE_RESULT:-} == success ]]; then
   chown t3builder:t3builder "$count"
   find_issue || exit 0
   if [[ -n $issue ]]; then
-    gh issue close "$issue" --repo "$repo" --comment "Builds are working again: $(cat "$base/state/last-success")" || exit 0
+    gh issue close "$issue" --repo "$repo" --comment "Builds are working again: $(cat "$base/state/last-success")"
+  else
+    # A close handles only one match. Cache only an empty lookup.
+    mkdir -- "$checked"
   fi
-  mkdir -- "$checked"
   exit 0
 fi
 
